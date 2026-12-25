@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { buildWorld } from './world/build-world.js';
 import { EbbwayGame } from './ebbway-game.js';
+import { hangLettering } from './ui/shipwright-lettering.js';
+import { hangSharedTextures } from './ui/planks-rope-and-sailcloth.js';
 
 const loading = document.getElementById('loading');
 
@@ -16,6 +18,8 @@ function makeRenderer() {
 }
 
 async function openTheGates() {
+  hangSharedTextures();
+  await hangLettering();
   const renderer = makeRenderer();
   const scene = new THREE.Scene();
   const world = await buildWorld(renderer, scene, (share, line) => {

@@ -1,8 +1,8 @@
 // Words on the screen: the task card, prompts, banners, dialogue, and the travel panel that
 // changes with how you are moving.
 import { ChartOfTheTidelands } from './chart-of-the-tidelands.js';
-import { drawCompass, drawMinimap, drawTideDial } from './minimap-compass-tide-dial.js';
-import { BELL_PLACES } from '../world/atlas-of-places.js';
+import { drawBellRail, drawFlagline, drawMinimap, drawTideStaff } from './porthole-flagline-tidestaff.js';
+import { dress } from './planks-rope-and-sailcloth.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -14,6 +14,8 @@ export class Hud {
     this.bannerTime = 0;
     this.whisperTime = 0;
     this.last = {};
+    for (const [id, kind, seed] of [['task-card', 'hanging', 3], ['travel-panel', 'cloth', 5], ['prompt', 'tag', 9], ['banner', 'streamer', 1], ['dialogue', 'letter', 12]]) dress($(id), kind, seed);
+    dress($('dialogue').children[0], 'nameboard', 14);
     $('dialogue').addEventListener('click', () => game.townsfolk.advance());
   }
 
@@ -48,7 +50,7 @@ export class Hud {
     this.prompt(null);
     d.children[0].textContent = name;
     d.children[1].textContent = line;
-    d.children[2].textContent = `${index}/${count}   E`;
+    d.children[2].innerHTML = `${index} of ${count} <kbd>E</kbd>`;
   }
 
   prompt(item) {
@@ -60,7 +62,7 @@ export class Hud {
   }
 
   raceClock(time, gate, gates) {
-    $('race-clock').textContent = time === null ? '' : time < 0 ? Math.ceil(-time) : `${time.toFixed(1)} s   ring ${Math.min(gate + 1, gates)}/${gates}`;
+    $('race-clock').textContent = time === null ? '' : time < 0 ? Math.ceil(-time) : `${time.toFixed(1)} s, ring ${Math.min(gate + 1, gates)}/${gates}`;
   }
 
   cinema(on) {
@@ -83,8 +85,11 @@ export class Hud {
     if (game.map.open) game.map.draw();
     if (this.frame % 2 === 0) {
       drawMinimap($('minimap'), game, this.chart);
-      drawCompass($('compass'), game);
-    } else drawTideDial($('tide-dial'), game.world.tide);
+      drawFlagline($('compass'), game);
+    } else {
+      drawTideStaff($('tide-staff'), game.world.tide);
+      drawBellRail($('bell-rail'), game.quest);
+    }
     if (this.frame % 6) return;
     this.taskCard();
     this.travelPanel();
@@ -98,7 +103,6 @@ export class Hud {
     const away = o.target ? Math.round(Math.hypot(o.target.x - at.x, o.target.z - at.z)) : null;
     this.set('task-title', o.place ?? o.title);
     this.set('task-line', `${o.line}${away !== null ? ` <b>${away} m</b>` : ''}`);
-    this.set('bell-pips', quest.stage === 'meet' ? '' : BELL_PLACES.map((id) => `<i class="${quest.woken.includes(id) ? 'on' : quest.goal === id && quest.stage === 'bells' ? 'goal' : ''}"></i>`).join(''));
   }
 
   travelPanel() {

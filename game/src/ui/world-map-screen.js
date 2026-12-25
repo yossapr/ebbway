@@ -1,14 +1,16 @@
-// The full map: the live chart on a paper sheet, every road drawn dry or drowned for this minute's
-// sea, the marked route, the tide table and the task. Click a bell to make it the goal.
+// The full map: the live chart let into the harbour's chart table, every road drawn dry or drowned
+// for this minute's sea, and beside it the slate where the tide table and the task are chalked up.
+// Click a bell to make it the goal.
 import { ChartOfTheTidelands, CHART_SIZE, drawPlaceIcon } from './chart-of-the-tidelands.js';
 import { BELL_PLACES, CURIOSITIES, PLACES } from '../world/atlas-of-places.js';
 import { ROADS } from '../world/ebb-routes.js';
 import { EBB_LEVELS } from '../world/tide-clock.js';
-import { TAU } from '../core/noise-and-math.js';
+import { seededRandom, TAU } from '../core/noise-and-math.js';
+import { PAINT, paintBell, paintPlank, paintRope, paintStud } from './planks-rope-and-sailcloth.js';
+import { LETTERS, PLAIN } from './shipwright-lettering.js';
 
-const SERIF = '"Palatino Linotype", "Book Antiqua", Georgia, serif';
-const SANS = '"Segoe UI", "Trebuchet MS", sans-serif';
-const INK = '#20323f';
+const INK = PAINT.ink;
+const { chalk: CHALK, yellow: YELLOW } = PAINT;
 
 export class WorldMapScreen {
   constructor(game, chart) {
@@ -36,13 +38,12 @@ export class WorldMapScreen {
 
   layout() {
     const [w, h] = [innerWidth, innerHeight];
-    const sheetH = h * 0.94;
-    const sheetW = Math.min(w * 0.96, sheetH * 1.56);
-    const x = (w - sheetW) / 2;
-    const y = (h - sheetH) / 2;
-    const pad = sheetH * 0.035;
-    const side = sheetH - pad * 2;
-    return { w, h, x, y, sheetW, sheetH, pad, side, mapX: x + pad, mapY: y + pad };
+    const side = Math.min(h - 56, w * 0.6);
+    const slateW = Math.min(430, w - side - 100);
+    const gap = Math.min(44, (w - side - slateW) / 3);
+    const mapX = (w - side - slateW - gap) / 2;
+    const mapY = (h - side) / 2;
+    return { w, h, side, mapX, mapY, slateX: mapX + side + gap, slateY: mapY - 6, slateW, slateH: side + 12 };
   }
 
   project(x, z) {
@@ -70,22 +71,11 @@ export class WorldMapScreen {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, L.w, L.h);
-    ctx.shadowColor = 'rgba(0,0,0,0.5)';
-    ctx.shadowBlur = 40;
-    ctx.fillStyle = '#f6e7c6';
-    ctx.beginPath();
-    ctx.roundRect(L.x, L.y, L.sheetW, L.sheetH, 14);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = '#b98a42';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(L.x + 7, L.y + 7, L.sheetW - 14, L.sheetH - 14, 9);
-    ctx.stroke();
+    ctx.drawImage(this.tableFor(L, dpr), 0, 0, L.w, L.h);
 
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(L.mapX, L.mapY, L.side, L.side, 8);
+    ctx.rect(L.mapX, L.mapY, L.side, L.side);
     ctx.clip();
     const crop = CHART_SIZE * 0.055;
     ctx.imageSmoothingQuality = 'high';
@@ -96,12 +86,63 @@ export class WorldMapScreen {
     this.drawTraveller();
     this.drawRose(L.mapX + L.side - 62, L.mapY + 66);
     ctx.restore();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(L.mapX, L.mapY, L.side, L.side, 8);
-    ctx.stroke();
-    this.drawLedger(L.mapX + L.side + L.pad * 1.1, L.mapY, L.x + L.sheetW - L.mapX - L.side - L.pad * 2.1, L.side);
+    this.drawSlate(L.slateX + 26, L.slateY + 20, L.slateW - 52, L.slateH - 40);
+  }
+
+  /** The table itself, painted once for each window size: planks, and a framed slate. */
+  tableFor(L, dpr) {
+    const key = `${L.w} ${L.h} ${dpr}`;
+    if (this.tableKey === key) return this.table;
+    this.tableKey = key;
+    this.table = document.createElement('canvas');
+    this.table.width = Math.round(L.w * dpr);
+    this.table.height = Math.round(L.h * dpr);
+    const ctx = this.table.getContext('2d');
+    ctx.scale(dpr, dpr);
+    const rows = Math.ceil(L.h / 88);
+    for (let i = 0; i < rows; i++) paintPlank(ctx, -30 - (i % 3) * 20, (i * L.h) / rows - 1, L.w + 90, L.h / rows + 3, { color: i % 2 ? '#6b4629' : '#75502f', seed: 70 + i, nails: false });
+    const shade = ctx.createRadialGradient(L.w / 2, L.h / 2, L.h * 0.35, L.w / 2, L.h / 2, L.w * 0.65);
+    shade.addColorStop(0, 'rgba(14,8,4,0)');
+    shade.addColorStop(1, 'rgba(14,8,4,0.62)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, L.w, L.h);
+    const { slateX: x, slateY: y, slateW: w, slateH: h } = L;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = PAINT.slate;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+    // Old chalk, never quite wiped away.
+    const rnd = seededRandom(31);
+    for (let i = 0; i < 26; i++) {
+      const [cx, cy, r] = [x + rnd() * w, y + rnd() * h, 40 + rnd() * 90];
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, `rgba(210,226,220,${0.02 + rnd() * 0.05})`);
+      g.addColorStop(1, 'rgba(210,226,220,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, w, h);
+    }
+    paintPlank(ctx, x - 6, y - 9, w + 12, 21, { color: PAINT.hull, seed: 81, nails: false });
+    paintPlank(ctx, x - 6, y + h - 13, w + 12, 21, { color: PAINT.hull, seed: 82, nails: false });
+    for (const px of [x + 1, x + w - 1]) {
+      ctx.save();
+      ctx.translate(px, y + h / 2);
+      ctx.rotate(Math.PI / 2);
+      paintPlank(ctx, -h / 2 + 8, -10, h - 16, 20, { color: PAINT.hull, seed: 83 + px, nails: false });
+      ctx.restore();
+    }
+    for (const [px, py] of [[x + 2, y + 1], [x + w - 2, y + 1], [x + 2, y + h - 3], [x + w - 2, y + h - 3]]) paintStud(ctx, px, py, 6);
+    this.layRopeEdge(ctx, L);
+    return this.table;
+  }
+
+  /** The chart is held down by a rope and four brass studs. */
+  layRopeEdge(ctx, L) {
+    const [x0, y0, x1, y1] = [L.mapX - 7, L.mapY - 7, L.mapX + L.side + 7, L.mapY + L.side + 7];
+    paintRope(ctx, [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]], 11);
+    for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) paintStud(ctx, x, y, 12);
   }
 
   drawRoads() {
@@ -148,7 +189,7 @@ export class WorldMapScreen {
     const route = game.route;
     if (!route?.length) return;
     ctx.lineCap = ctx.lineJoin = 'round';
-    for (const [width, color, dash] of [[11, '#5a2417', []], [7, '#ff6a48', []], [2.4, '#fff3dc', [1, 13]]]) {
+    for (const [width, color, dash] of [[12, '#4a140a', []], [8, '#e8401f', []], [2.6, '#fff6e6', [1, 13]]]) {
       ctx.beginPath();
       route.forEach((p, i) => {
         const [x, y] = this.project(p[0], p[2]);
@@ -163,13 +204,13 @@ export class WorldMapScreen {
     ctx.setLineDash([]);
   }
 
-  label(text, x, y, size, color = INK, font = SERIF) {
+  label(text, x, y, size, color = INK, font = LETTERS) {
     const { ctx } = this;
-    ctx.font = `700 ${size}px ${font}`;
+    ctx.font = `${size}px ${font}`;
     ctx.textAlign = 'center';
-    ctx.lineWidth = size * 0.28;
+    ctx.lineWidth = size * 0.34;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(255,246,226,0.94)';
+    ctx.strokeStyle = 'rgba(244,239,226,0.95)';
     ctx.strokeText(text, x, y);
     ctx.fillStyle = color;
     ctx.fillText(text, x, y);
@@ -195,7 +236,7 @@ export class WorldMapScreen {
       ctx.translate(x, y);
       drawPlaceIcon(ctx, 'dot', known ? 1.35 : 1.1, known ? '#ffd27a' : 'rgba(255,246,226,0.75)');
       ctx.restore();
-      if (known) this.label(site.name, x, y + 20, 13.5);
+      if (known) this.label(site.name, x, y + 22, 14.5);
       else this.label('?', x, y + 4.500, 11);
     }
     const goal = game.quest.stage === 'bells' ? game.quest.goal : game.quest.stage === 'gate' ? 'gate' : null;
@@ -208,7 +249,7 @@ export class WorldMapScreen {
         ctx.beginPath();
         ctx.arc(0, 0, 27 + Math.sin(performance.now() / 260) * 2.5, 0, TAU);
         ctx.lineWidth = 4;
-        ctx.strokeStyle = id === goal ? '#ff5a3c' : '#fff';
+        ctx.strokeStyle = id === goal ? '#e8401f' : '#fff';
         ctx.stroke();
       }
       ctx.beginPath();
@@ -220,7 +261,7 @@ export class WorldMapScreen {
       ctx.stroke();
       drawPlaceIcon(ctx, p.icon, 1.35, p.tint);
       ctx.restore();
-      this.label(p.name, x, y + 40, 18);
+      this.label(p.name, x, y + 41, 19.5);
     }
   }
 
@@ -264,7 +305,7 @@ export class WorldMapScreen {
       ctx.moveTo(0, -long);
       ctx.lineTo(6, 0);
       ctx.lineTo(-6, 0);
-      ctx.fillStyle = i === 0 ? '#ff5a3c' : i % 2 ? '#dcb979' : '#fff5de';
+      ctx.fillStyle = i === 0 ? '#e8401f' : i % 2 ? '#d9a441' : '#f4efe2';
       ctx.fill();
       ctx.lineWidth = 1.3;
       ctx.strokeStyle = INK;
@@ -275,101 +316,109 @@ export class WorldMapScreen {
     this.label('N', x, y - 38, 18);
   }
 
-  /** The right-hand page: task, tide table, legend, tally. */
-  drawLedger(x, y, w, h) {
+  /** Chalked beside the chart: the task, the tide table, a key and the tally. */
+  drawSlate(x, y, w, h) {
     const { ctx, game } = this;
     const { tide } = game.world;
-    const text = (s, px, py, size, color = INK, font = SERIF, weight = 700) => {
-      ctx.font = `${weight} ${size}px ${font}`;
+    const { quest, discoveries } = game;
+    const k = Math.min(h / 690, w / 330);
+    const say = (words, px, py, size, color = CHALK, font = LETTERS) => {
+      ctx.font = font === PLAIN ? `700 ${size}px ${PLAIN}` : `${size}px ${font}`;
       ctx.textAlign = 'left';
       ctx.fillStyle = color;
-      ctx.fillText(s, px, py);
+      ctx.fillText(words, px, py);
+      return ctx.measureText(words).width;
     };
-    const wrap = (s, px, py, size, maxWidth, step) => {
-      ctx.font = `600 ${size}px ${SANS}`;
+    const wrap = (words, px, py, size) => {
+      ctx.font = `700 ${size}px ${PLAIN}`;
       let line = '';
-      for (const word of s.split(' ')) {
-        if (ctx.measureText(`${line} ${word}`).width > maxWidth && line) {
-          text(line, px, py, size, INK, SANS, 600);
+      for (const word of words.split(' ')) {
+        const longer = line ? `${line} ${word}` : word;
+        if (line && ctx.measureText(longer).width > w) {
+          say(line, px, py, size, CHALK, PLAIN);
+          py += size * 1.3;
           line = word;
-          py += step;
-        } else line = line ? `${line} ${word}` : word;
+        } else line = longer;
       }
-      text(line, px, py, size, INK, SANS, 600);
-      return py + step;
+      say(line, px, py, size, CHALK, PLAIN);
+      return py + size * 1.3;
     };
-    const rule = (py) => {
-      ctx.fillStyle = '#b98a42';
-      ctx.fillRect(x, py, w, 2);
-    };
-    const k = h / 700;
-    let py = y + 34 * k;
-    text('EBBWAY', x, py, 40 * k);
-    py += 25 * k;
-    text('Chart of the Tidelands', x, py, 18 * k, '#7a5a30');
-    py += 14 * k;
-    rule(py);
-    py += 30 * k;
-    const task = game.quest.objective();
-    text('TASK', x, py, 14 * k, '#d8452b', SANS);
-    py += 26 * k;
-    text(task.title, x, py, 24 * k);
-    py += 26 * k;
-    py = wrap(task.place ? `${task.place}. ${task.line}.` : `${task.line}.`, x, py, 16.5 * k, w, 22 * k);
-    py += 4 * k;
-    BELL_PLACES.forEach((id, i) => {
-      ctx.save();
-      ctx.translate(x + 15 * k + i * 40 * k, py + 12 * k);
+    const chalkLine = (ax, ay, bx, by, width = 2, color = 'rgba(232,239,233,0.75)') => {
       ctx.beginPath();
-      ctx.arc(0, 0, 15 * k, 0, TAU);
-      ctx.fillStyle = game.quest.woken.includes(id) ? '#ffcb52' : '#e8d6b0';
-      ctx.fill();
-      ctx.lineWidth = id === game.quest.goal && game.quest.stage === 'bells' ? 3.5 : 1.5;
-      ctx.strokeStyle = id === game.quest.goal && game.quest.stage === 'bells' ? '#ff5a3c' : INK;
+      ctx.moveTo(ax, ay);
+      for (let i = 1; i <= 8; i++) ctx.lineTo(ax + ((bx - ax) * i) / 8, ay + ((by - ay) * i) / 8 + Math.sin(i * 2.3 + ay) * 0.9);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
       ctx.stroke();
-      drawPlaceIcon(ctx, PLACES[id].icon, 0.95 * k, PLACES[id].tint);
-      ctx.restore();
+    };
+    let py = y + 40 * k;
+    say('Ebbway', x, py, 50 * k);
+    py += 26 * k;
+    say('Chart of the Tidelands', x, py, 19 * k, YELLOW);
+    py += 15 * k;
+    chalkLine(x, py, x + w, py);
+
+    py += 34 * k;
+    const task = quest.objective();
+    const tab = say('Task: ', x, py, 24 * k, '#ff8a6b');
+    say(task.title, x + tab, py, 24 * k);
+    py += 26 * k;
+    py = wrap(task.place ? `${task.place}. ${task.line}.` : `${task.line}.`, x, py, 17 * k);
+    BELL_PLACES.forEach((id, i) => {
+      const bx = x + w * ((i + 0.5) / 5);
+      const goal = quest.stage === 'bells' && id === quest.goal;
+      if (goal) {
+        ctx.beginPath();
+        ctx.ellipse(bx, py + 25 * k, 27 * k, 29 * k, 0.1, 0.3, TAU + 0.1);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ff8a6b';
+        ctx.stroke();
+      }
+      paintBell(ctx, bx, py + 5 * k, 19 * k, { awake: quest.woken.includes(id) });
     });
-    py += 48 * k;
-    rule(py);
-    py += 29 * k;
-    text('TIDE TABLE', x, py, 14 * k, '#d8452b', SANS);
-    py += 14 * k;
-    // Depth bars: one for each bell, the current sea drawn across them.
-    const barH = 116 * k;
-    const deepest = 18;
+    py += 66 * k;
+    chalkLine(x, py, x + w, py);
+
+    // The tide table: a staff in the middle of the slate's width, one step for each bell.
+    py += 32 * k;
+    say('Tide table', x, py, 24 * k);
+    py += 16 * k;
+    const metre = 7.4 * k;
+    const step = w / 6;
+    const deep = py + 18 * metre;
+    const seaY = py - Math.min(0, tide.sea) * metre;
+    ctx.fillStyle = 'rgba(70,178,178,0.5)';
+    ctx.beginPath();
+    ctx.moveTo(x, deep + 10 * k);
+    for (let i = 0; i <= 40; i++) ctx.lineTo(x + (w * i) / 40, seaY + Math.sin(i * 0.9 + performance.now() / 500) * 2);
+    ctx.lineTo(x + w, deep + 10 * k);
+    ctx.fill();
     EBB_LEVELS.forEach((level, i) => {
-      const bx = x + (i * w) / 6;
-      const bw = w / 6 - 6;
-      const open = i <= tide.bells;
-      ctx.fillStyle = open ? '#e9c98d' : '#e6d9bb';
-      ctx.fillRect(bx, py, bw, (Math.abs(level) / deepest) * barH);
-      ctx.strokeStyle = i === tide.bells ? '#ff5a3c' : '#a88b5c';
-      ctx.lineWidth = i === tide.bells ? 3 : 1;
-      ctx.strokeRect(bx, py, bw, (Math.abs(level) / deepest) * barH);
-      text(Math.abs(level).toFixed(1), bx + 2, py + (Math.abs(level) / deepest) * barH + 15 * k, 13 * k, open ? INK : '#a08a66', SANS);
+      const [ax, ay] = [x + i * step, py - level * metre];
+      const reached = i <= tide.bells;
+      chalkLine(ax + 3, ay, ax + step - 3, ay, reached ? 5 : 2, reached ? YELLOW : 'rgba(232,239,233,0.6)');
+      if (i) chalkLine(ax, py - EBB_LEVELS[i - 1] * metre, ax, ay, 2, 'rgba(232,239,233,0.45)');
+      say(Math.abs(level).toFixed(1), ax + 6, ay - 7 * k, 18 * k, reached ? YELLOW : 'rgba(232,239,233,0.75)');
     });
-    const seaY = py + (Math.abs(Math.min(0, tide.sea)) / deepest) * barH;
-    ctx.fillStyle = 'rgba(45,160,170,0.42)';
-    ctx.fillRect(x, seaY, w, barH - (seaY - py) + 2);
-    ctx.fillStyle = '#1d7f86';
-    ctx.fillRect(x, seaY - 1.5, w, 3);
-    py += barH + 27 * k;
-    py = wrap(`Sea at \u2212${Math.abs(tide.sea).toFixed(1)} m. Each bell lets it fall further and dries new roads.`, x, py, 15 * k, w, 20 * k);
-    rule(py - 4 * k);
-    py += 24 * k;
-    const legend = [
-      [() => { ctx.fillStyle = '#5a2417'; ctx.fillRect(x, py - 9 * k, 34, 9); ctx.fillStyle = '#ff6a48'; ctx.fillRect(x + 2, py - 7 * k, 30, 5); }, 'Your marked route'],
-      [() => { ctx.fillStyle = INK; ctx.fillRect(x, py - 9 * k, 34, 8); ctx.fillStyle = '#fff2cf'; ctx.fillRect(x + 1, py - 7.500 * k, 32, 4.500); }, 'Road, dry now'],
-      [() => { ctx.fillStyle = '#4bb0b0'; ctx.fillRect(x, py - 11 * k, 34, 12); ctx.fillStyle = '#e6fffb'; for (let i = 0; i < 4; i++) ctx.fillRect(x + 2 + i * 9, py - 6 * k, 4, 3); }, 'Road, under water'],
-    ];
-    for (const [draw, words] of legend) {
-      draw();
-      text(words, x + 44, py, 15 * k, INK, SANS, 600);
-      py += 23 * k;
+    py = wrap(`Sea at \u2212${Math.abs(tide.sea).toFixed(1)} metres. Every bell lets it fall further.`, x, deep + 32 * k, 16 * k);
+    chalkLine(x, py, x + w, py);
+
+    py += 28 * k;
+    for (const [color, dash, words] of [['#e8401f', [], 'Your marked route'], ['#fff2cf', [], 'Road, dry now'], ['#8fe6e0', [3, 9], 'Road, under water']]) {
+      ctx.beginPath();
+      ctx.moveTo(x + 4, py - 6 * k);
+      ctx.lineTo(x + 46 * k, py - 6 * k);
+      ctx.setLineDash(dash);
+      ctx.lineWidth = 7 * k;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      say(words, x + 62 * k, py, 18 * k);
+      py += 25 * k;
     }
-    const foot = y + h - 6 * k;
-    text(`${game.discoveries.found.size}/20 places   ${game.discoveries.taken.size}/${game.discoveries.spots.length} pearls`, x, foot - 24 * k, 16 * k, '#7a5a30', SANS);
-    text('Click a bell to set the route.  M closes', x, foot, 14 * k, '#7a5a30', SANS, 600);
+    const foot = y + h - 4 * k;
+    say(`${discoveries.found.size}/20 places   ${discoveries.taken.size}/${discoveries.spots.length} pearls`, x, foot - 23 * k, 21 * k, YELLOW);
+    say('Click a bell to set the route. M closes.', x, foot, 15.5 * k, CHALK, PLAIN);
   }
 }

@@ -3,7 +3,7 @@
 //
 //   play it:   node serve.ts            then open http://localhost:8080
 //   hand it in: MAKEFUN_OUTPUT_DIR=out node main.ts
-import { cpSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
@@ -20,8 +20,9 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
-/** Copies one top folder of the repository into the output. */
+/** Copies one top folder of the repository into the output, leaving nothing from an earlier run. */
 function handIn(folder: 'game' | 'screenshots'): void {
+  rmSync(join(output, folder), { recursive: true, force: true });
   mkdirSync(join(output, folder), { recursive: true });
   cpSync(join(repository, folder), join(output, folder), { recursive: true });
 }

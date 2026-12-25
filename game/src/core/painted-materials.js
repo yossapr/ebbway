@@ -82,7 +82,7 @@ const FRAGMENT_SEE_THROUGH = /* glsl */ `
     if (along < reach - 0.75) {
       float aside = length(toHere - toWalker * (along / reach));
       float mesh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-      if (smoothstep(0.6, 0.95, aside) < mesh * 0.92 + 0.02) discard;
+      if (along < 1.5 || smoothstep(0.6, 0.95, aside) < mesh * 0.92 + 0.02) discard;
     }
   }
   #include <map_fragment>

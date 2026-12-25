@@ -34,7 +34,8 @@ The journey saves itself in the browser and continues from the title screen.
 - `game/src/landmarks/`: the Moon Gate, seven great places and twelve roadside curiosities
 - `game/src/travel/`: the character, walking, swimming, gliding, the sand-skiff and the camera
 - `game/src/quest/`: the five bells, their challenges, townsfolk, pearls, the race and the ending
-- `game/src/ui/`, `game/src/audio/`: chart, minimap, HUD and menus; procedural music and sound
+- `game/src/ui/`: chart table, flag line, tide staff, task board and menus, all painted as harbour woodwork; the lettering is a font the game draws for itself
+- `game/src/audio/`: procedural music and sound
 - `game/src/core/`: materials, picture pipeline, sculpting tools, input and saving
 - `game/vendor/`: three.js (MIT), the only library
 

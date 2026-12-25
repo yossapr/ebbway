@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TIDEKEEPER, WalkingFigure } from './tidekeeper-character.js';
 import { WalkSwimGlide } from './walk-swim-glide.js';
 import { SailSkiff } from './sail-skiff-vehicle.js';
+import { ROADS } from '../world/ebb-routes.js';
 
 export class TidekeeperTravel {
   constructor(game) {
@@ -96,6 +97,27 @@ export class TidekeeperTravel {
     this.riding = false;
     this.game.sound.creak();
     this.game.routeClock = 99;
+  }
+
+  /** The way out of any corner: both traveller and skiff stand on the nearest road again. */
+  returnToRoad() {
+    const p = this.position;
+    let best = null;
+    let nearest = Infinity;
+    for (const road of ROADS) {
+      for (let i = 1; i < road.samples.length; i++) {
+        const [x, y, z] = road.samples[i];
+        const d = Math.hypot(x - p.x, z - p.z) + (y < this.game.world.tide.sea ? 60 : 0);
+        if (d < nearest) [nearest, best] = [d, [road.samples[i - 1], road.samples[i]]];
+      }
+    }
+    const [[ax, , az], [x, , z]] = best;
+    const yaw = Math.atan2(ax - x, az - z);
+    this.riding = false;
+    this.skiff.place(x, z, yaw);
+    this.walker.place(x + Math.cos(yaw) * 2.6, z - Math.sin(yaw) * 2.6, yaw);
+    this.game.view.snapTo(this.walker.position);
+    this.game.refreshRoute();
   }
 
   /** The skiff knows the whistle: it comes to the nearest level spot beside you. */
