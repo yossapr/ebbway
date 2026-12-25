@@ -21,20 +21,34 @@ export class GreatTideEnding {
 
   sculptLivingWhale() {
     const s = new Sculptor(66);
-    const body = (t) => Math.sin(Math.min(1, t * 1.12 + 0.05) * Math.PI) ** 0.62 * 4.6 * (t > 0.6 ? lerp(1, 0.32, (t - 0.6) / 0.4) : 1) + 0.25;
-    s.tube([[0, 0, -15], [0, 0.6, -8], [0, 0.9, 0], [0, 0.6, 9], [0, 0.9, 17]], body, { sides: 18, steps: 44, color: 0xcfe6e6, top: 0x3f7f9c, mottle: 0.12 });
+    const [NOSE, TAIL] = [-16, 18];
+    // Blunt head, deep chest, and a strong stem down to the flukes.
+    const girth = (t) => (t < 0.32 ? 5.4 * Math.sqrt(Math.max(0, 1 - ((0.32 - t) / 0.32) ** 2.6)) : lerp(5.4, 0.95, smoothstep(0.3, 1, t) ** 0.85)) + 0.04;
+    const spine = (t) => 0.9 * Math.sin(t * Math.PI) + 1.5 * t * t;
+    const points = [];
+    for (let i = 0; i <= 12; i++) points.push([0, spine(i / 12), lerp(NOSE, TAIL, i / 12)]);
+    const [hide, belly] = [0x2f7191, 0xe4f0ea];
+    s.tube(points, girth, { sides: 24, steps: 64, color: belly, top: hide, mottle: 0.1 });
+    const onSide = (t, angle, out = 1) => [Math.cos(angle) * girth(t) * out, spine(t) + Math.sin(angle) * girth(t) * out, lerp(NOSE, TAIL, t)];
+    const line = (from, to, angle, bend) => {
+      const run = [];
+      for (let i = 0; i <= 10; i++) run.push(onSide(lerp(from, to, i / 10), angle(i / 10) + bend * Math.sin((i / 10) * Math.PI), 1.002));
+      return run;
+    };
     for (const side of [-1, 1]) {
-      s.add(new THREE.SphereGeometry(1, 14, 8), { at: [side * 5.6, -1.6, -5], rot: [0.2, side * -0.5, side * -0.5], scale: [4, 0.35, 1.5], color: 0x2e5870, top: 0x6fa0b4 });
-      s.add(new THREE.SphereGeometry(1, 14, 8), { at: [side * 2.9, 1.1, 18.4], rot: [0.1, side * 0.55, 0], scale: [3.4, 0.28, 1.4], color: 0x24435a });
-      s.ball(0.26, { at: [side * 3.7, 0.6, -10], color: 0x111820 });
+      const turn = (a) => (side > 0 ? a : Math.PI - a);
+      s.tube(line(0.03, 0.27, (k) => turn(lerp(-0.25, 0.02, k)), side * -0.16), () => 0.13, { sides: 6, steps: 20, color: 0x17394b });
+      for (let g = 0; g < 4; g++) s.tube(line(0.08, 0.5, () => turn(-0.72 - g * 0.21), 0), () => 0.09, { sides: 5, steps: 18, color: 0x9fbfc2 });
+      s.ball(0.52, { at: onSide(0.27, turn(0.2), 0.97), color: 0xf6f2df });
+      s.ball(0.34, { at: onSide(0.266, turn(0.2), 1.05), color: 0x101a22 });
+      s.add(new THREE.SphereGeometry(1, 18, 10), { at: [side * 7.4, -2.5, -4.2], rot: [0.15, side * -0.62, side * -0.42], scale: [5, 0.42, 1.6], color: belly, top: hide });
+      s.add(new THREE.SphereGeometry(1, 20, 10), { at: [side * 3.3, spine(1) + 0.1, TAIL + 1.5], rot: [0, side * -0.5, side * 0.1], scale: [4.7, 0.48, 1.9], color: 0x9fc4c9, top: hide });
     }
-    for (let i = 0; i < 40; i++) {
-      const a = i * 2.4;
-      const t = (i / 40) * 0.8;
-      s.ball(0.17, { at: [Math.cos(a) * body(t) * 0.93, 0.8 + Math.sin(a) * body(t) * 0.93, -15 + t * 32], color: 0x8ff2e4, glow: 1.9, sides: 6, rings: 5 });
-    }
+    s.add(new THREE.SphereGeometry(1, 14, 8), { at: [0, spine(0.68) + girth(0.68), lerp(NOSE, TAIL, 0.7)], rot: [0.5, 0, 0], scale: [0.35, 1.2, 1.6], color: hide });
+    // Moon-moss on the back, in long rows like stars.
+    for (let i = 0; i < 46; i++) s.ball(0.14 + (i % 3) * 0.05, { at: onSide(0.16 + ((i * 0.618) % 1) * 0.7, 0.5 + ((i * 0.381) % 1) * 2.1, 1.0), color: 0x8ff2e4, glow: 1.9, sides: 6, rings: 5 });
     const mesh = s.mesh(this.game.world.materials.painted);
-    mesh.scale.setScalar(1.75);
+    mesh.scale.setScalar(1.6);
     mesh.visible = false;
     this.game.world.scene.add(mesh);
     return mesh;
@@ -49,6 +63,7 @@ export class GreatTideEnding {
     world.startRingWave(gate.bell.position);
     sound.bell(0.62);
     sound.finale();
+    hud.bannerTime = 0;
     hud.cinema(true);
     world.gateCalm = true;
     view.playScene({

@@ -30,8 +30,12 @@ export class TideMusicAndSounds {
     this.master.gain.value = this.volume;
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -12;
-    limiter.ratio.value = 5;
-    this.master.connect(limiter).connect(ctx.destination);
+    limiter.ratio.value = 8;
+    // The instruments are written quietly; this lifts them to a normal listening level.
+    const lift = ctx.createGain();
+    lift.gain.value = 5.5;
+    this.output = limiter;
+    this.master.connect(lift).connect(limiter).connect(ctx.destination);
     this.space = ctx.createConvolver();
     this.space.buffer = this.makeHall(3.6);
     const wet = ctx.createGain();
