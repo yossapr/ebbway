@@ -1,6 +1,6 @@
 // The full map: the live chart let into the harbour's chart table, every road drawn dry or drowned
 // for this minute's sea, and beside it the slate where the tide table and the task are chalked up.
-// Click a bell to make it the goal.
+// Click a bell to make it the goal, and pick the low road or the high one to reach it.
 import { ChartOfTheTidelands, CHART_SIZE, drawPlaceIcon } from './chart-of-the-tidelands.js';
 import { BELL_PLACES, CURIOSITIES, PLACES } from '../world/atlas-of-places.js';
 import { ROADS } from '../world/ebb-routes.js';
@@ -22,6 +22,8 @@ export class WorldMapScreen {
     this.hover = null;
     this.canvas.addEventListener('mousemove', (e) => { this.hover = this.placeUnder(e); });
     this.canvas.addEventListener('click', (e) => {
+      const row = this.wayRows?.find((r) => e.clientX > r.x && e.clientX < r.x + r.w && e.clientY > r.y && e.clientY < r.y + r.h);
+      if (row) this.game.chooseWay(row.way);
       const id = this.placeUnder(e);
       if (id && this.game.quest.chooseGoal(id)) this.game.sound.chime([0, 7]);
     });
@@ -188,10 +190,15 @@ export class WorldMapScreen {
     const { ctx, game } = this;
     const route = game.route;
     if (!route?.length) return;
+    const { ways } = game;
+    const other = ways && (route === ways.high.points ? ways.low : ways.high).points;
     ctx.lineCap = ctx.lineJoin = 'round';
-    for (const [width, color, dash] of [[12, '#4a140a', []], [8, '#e8401f', []], [2.6, '#fff6e6', [1, 13]]]) {
+    const strokes = [[12, '#4a140a', [], route], [8, '#e8401f', [], route], [2.6, '#fff6e6', [1, 13], route]];
+    // The road not taken: yellow, for a change of mind.
+    if (other) strokes.unshift([9, '#4a3208', [], other], [5.5, YELLOW, [], other]);
+    for (const [width, color, dash, points] of strokes) {
       ctx.beginPath();
-      route.forEach((p, i) => {
+      points.forEach((p, i) => {
         const [x, y] = this.project(p[0], p[2]);
         if (i) ctx.lineTo(x, y);
         else ctx.moveTo(x, y);
@@ -316,6 +323,42 @@ export class WorldMapScreen {
     this.label('N', x, y - 38, 18);
   }
 
+  /** The fork in the journey: a short road the tide can take, or a long one it cannot. */
+  drawWays(x, py, w, k, say) {
+    const { ctx, game } = this;
+    const { tide } = game.world;
+    this.wayRows = [];
+    if (!game.ways) return py;
+    say('Choose your way', x, py, 24 * k);
+    py += 9 * k;
+    const chosen = game.route === game.ways.high.points ? 'high' : 'low';
+    const turn = tide.flooding || tide.turning ? 'wait for the ebb' : `floods in ${Math.ceil(tide.secondsToTurn)} s`;
+    for (const [way, key, name, note] of [
+      ['low', '1', 'Low road', game.ways.low.seabed > 60 ? turn : 'dry for now'],
+      ['high', '2', 'High road', game.ways.high.seabed > 260 ? turn : 'only fords flood'],
+    ]) {
+      const on = way === chosen;
+      const color = on ? '#e8401f' : YELLOW;
+      this.wayRows.push({ way, x: x - 6, y: py, w: w + 12, h: 33 * k });
+      if (on) {
+        ctx.beginPath();
+        ctx.roundRect(x - 7, py + 1, w + 14, 31 * k, 5);
+        ctx.fillStyle = 'rgba(232,64,31,0.24)';
+        ctx.fill();
+      }
+      paintStud(ctx, x + 12 * k, py + 16.500 * k, 11 * k, color);
+      ctx.font = `${17 * k}px ${LETTERS}`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = on ? '#fff6e6' : '#2b1608';
+      ctx.fillText(key, x + 12 * k, py + 22 * k);
+      const wide = say(name, x + 32 * k, py + 23 * k, 20 * k);
+      const far = say(`${Math.round(game.ways[way].length / 10) * 10} m`, x + 32 * k + wide + 10 * k, py + 23 * k, 20 * k, YELLOW);
+      say(note, x + 32 * k + wide + far + 22 * k, py + 22 * k, 15 * k, CHALK, PLAIN);
+      py += 34 * k;
+    }
+    return py + 23 * k;
+  }
+
   /** Chalked beside the chart: the task, the tide table, a key and the tally. */
   drawSlate(x, y, w, h) {
     const { ctx, game } = this;
@@ -383,7 +426,7 @@ export class WorldMapScreen {
     py += 32 * k;
     say('Tide table', x, py, 24 * k);
     py += 16 * k;
-    const metre = 7.4 * k;
+    const metre = 6.1 * k;
     const step = w / 6;
     const deep = py + 18 * metre;
     const seaY = py - Math.min(0, tide.sea) * metre;
@@ -403,8 +446,9 @@ export class WorldMapScreen {
     py = wrap(`Sea at \u2212${Math.abs(tide.sea).toFixed(1)} metres. Every bell lets it fall further.`, x, deep + 32 * k, 16 * k);
     chalkLine(x, py, x + w, py);
 
-    py += 28 * k;
-    for (const [color, dash, words] of [['#e8401f', [], 'Your marked route'], ['#fff2cf', [], 'Road, dry now'], ['#8fe6e0', [3, 9], 'Road, under water']]) {
+    py += 29 * k;
+    py = this.drawWays(x, py, w, k, say);
+    for (const [color, dash, words] of [...(game.ways ? [] : [['#e8401f', [], 'Your marked route']]), ['#fff2cf', [], 'Road, dry now'], ['#8fe6e0', [3, 9], 'Road, under water']]) {
       ctx.beginPath();
       ctx.moveTo(x + 4, py - 6 * k);
       ctx.lineTo(x + 46 * k, py - 6 * k);
@@ -419,6 +463,6 @@ export class WorldMapScreen {
     }
     const foot = y + h - 4 * k;
     say(`${discoveries.found.size}/20 places   ${discoveries.taken.size}/${discoveries.spots.length} pearls`, x, foot - 23 * k, 21 * k, YELLOW);
-    say('Click a bell to set the route. M closes.', x, foot, 15.5 * k, CHALK, PLAIN);
+    say('Click a bell for the goal, 1 or 2 for the way.', x, foot, 15.5 * k, CHALK, PLAIN);
   }
 }

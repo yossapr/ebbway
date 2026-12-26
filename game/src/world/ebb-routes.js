@@ -91,8 +91,11 @@ export function nearestRoadNode(x, z) {
   return best;
 }
 
-/** Shortest passable way over the graph: Dijkstra, with flooded metres costing far more on foot than afloat. */
-export function findDryRoute(fromNode, toNode, sea, afloat) {
+/**
+ * Shortest passable way over the graph: Dijkstra, with flooded metres costing far more on foot than
+ * afloat. `keepHigh` is the careful traveller's choice: round by the causeways, off the seabed.
+ */
+export function findDryRoute(fromNode, toNode, sea, afloat, keepHigh = false) {
   const cost = { [fromNode]: 0 };
   const via = {};
   const open = new Set([fromNode]);
@@ -107,7 +110,8 @@ export function findDryRoute(fromNode, toNode, sea, afloat) {
       const next = road.from === here ? road.to : road.to === here ? road.from : null;
       if (!next || done.has(next)) continue;
       const wet = floodedLength(road, sea);
-      const total = cost[here] + road.length + wet * (afloat ? 0.7 : 7);
+      const drowns = road.kind === 'ebb' || road.kind === 'deep';
+      const total = cost[here] + road.length * (keepHigh && drowns ? 6 : 1) + wet * (afloat ? 0.7 : 7);
       if (cost[next] === undefined || total < cost[next]) {
         cost[next] = total;
         via[next] = road;
@@ -122,6 +126,14 @@ export function findDryRoute(fromNode, toNode, sea, afloat) {
     id = road.from === id ? road.to : road.from;
   }
   return legs;
+}
+
+/** What a traveller wants to know before setting out: how far, and whether the tide can take it. */
+export function surveyWay(points, legs) {
+  let length = 0;
+  for (let i = 1; i < points.length; i++) length += Math.hypot(points[i][0] - points[i - 1][0], points[i][2] - points[i - 1][2]);
+  const low = legs.filter(({ road }) => road.kind === 'ebb' || road.kind === 'deep').reduce((sum, { road }) => sum + road.length, 0);
+  return { points, length, seabed: Math.min(length, low) };
 }
 
 /** Joins the traveller, the legs of a route and the goal into one list of [x, y, z] points. */

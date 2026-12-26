@@ -8,7 +8,7 @@ import { damp, smoothstep } from './core/noise-and-math.js';
 import { TidekeeperTravel } from './travel/tidekeeper-travel.js';
 import { FollowCamera } from './travel/follow-camera.js';
 import { WindLampsAndWildlife } from './world/wind-lamps-and-wildlife.js';
-import { findDryRoute, nearestRoadNode, routePolyline } from './world/ebb-routes.js';
+import { findDryRoute, nearestRoadNode, routePolyline, surveyWay } from './world/ebb-routes.js';
 import { FiveBellsQuest } from './quest/five-bells-quest.js';
 import { DiscoveriesAndPearls } from './quest/discoveries-and-pearls.js';
 import { Townsfolk } from './quest/townsfolk-dialogue.js';
@@ -30,6 +30,7 @@ export class EbbwayGame {
     this.scene = scene;
     this.world = world;
     this.settings = settingsFile.load();
+    this.way = 'low';
     this.sound = new TideMusicAndSounds();
     this.input = new KeyboardMouseInput(renderer.domElement);
     this.view = new FollowCamera(world, innerWidth / innerHeight);
@@ -91,12 +92,13 @@ export class EbbwayGame {
   save() {
     const { sky, tide } = this.world;
     journeyFile.save({
-      version: 1, hour: sky.hour, sea: tide.sea, flooding: tide.flooding,
+      version: 1, way: this.way, hour: sky.hour, sea: tide.sea, flooding: tide.flooding,
       travel: this.travel.toSave(), quest: this.quest.toSave(), discoveries: this.discoveries.toSave(),
     });
   }
 
   restore(saved) {
+    this.way = saved.way ?? 'low';
     this.world.sky.hour = saved.hour ?? 7.4;
     this.discoveries.restore(saved.discoveries ?? {});
     this.quest.restore(saved.quest);
@@ -157,20 +159,37 @@ export class EbbwayGame {
     const o = this.quest.objective();
     if (!o.target) {
       this.route = null;
+      this.ways = null;
       this.world.lanterns.showRoute(null);
       return;
     }
     const at = this.riderPosition();
     const { field, tide } = this.world;
     const goal = o.target;
+    this.ways = null;
     if (Math.hypot(goal.x - at.x, goal.z - at.z) < 34) {
       this.route = Math.hypot(goal.x - at.x, goal.z - at.z) > 7 ? routePolyline(at, [], goal, (x, z) => field.heightAt(x, z)) : null;
     } else {
       const from = nearestRoadNode(at.x, at.z);
-      this.route = routePolyline(at, o.node && from !== o.node ? findDryRoute(from, o.node, tide.sea, this.riding) : [], goal, (x, z) => field.heightAt(x, z));
+      const survey = (keepHigh) => {
+        const legs = o.node && from !== o.node ? findDryRoute(from, o.node, tide.sea, this.riding, keepHigh) : [];
+        return surveyWay(routePolyline(at, legs, goal, (x, z) => field.heightAt(x, z)), legs);
+      };
+      const [low, high] = [survey(false), survey(true)];
+      // Only a real fork is worth offering.
+      if (Math.abs(low.length - high.length) > 40) this.ways = { low, high };
+      this.route = (this.ways && this.way === 'high' ? high : low).points;
     }
     this.world.lanterns.showRoute(this.route);
     this.routeClock = 0;
+  }
+
+  /** The low road is short and drowns; the high road is long and patient. */
+  chooseWay(way) {
+    if (!this.ways || this.way === way) return;
+    this.way = way;
+    this.sound.chime(way === 'high' ? [0, 4] : [4, 0]);
+    this.refreshRoute();
   }
 
   /** Rising air over the salt pans, the coral pipes and the sun-warmed stack. */
@@ -235,6 +254,8 @@ export class EbbwayGame {
   readScreenKeys() {
     const { input } = this;
     if (this.ending.running) return;
+    if (this.map.open && input.pressed('Digit1')) this.chooseWay('low');
+    if (this.map.open && input.pressed('Digit2')) this.chooseWay('high');
     if (input.pressed('KeyM', 'Tab') && !this.menus.open) {
       this.map.toggle();
       this.pauseWorld(this.map.open);

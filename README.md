@@ -23,7 +23,7 @@ It needs no network, no build step and no install.
 | F | step on or off the sand-skiff |
 | R | whistle for the skiff |
 | T | moon horn: turn the tide |
-| M | the chart; click a bell to set the route |
+| M | the chart; click a bell to set the goal, then 1 for the short low road the tide can take or 2 for the long high road |
 | Esc | pause, picture quality, sound |
 
 The journey saves itself in the browser and continues from the title screen.
