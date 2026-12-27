@@ -10,6 +10,10 @@ your moon horn turns it when you ask.
 
 ## Play
 
+**In the browser: https://yossapr.github.io/ebbway/** (desktop, with a mouse and keyboard)
+
+Or on your own machine:
+
     node serve.ts        # then open http://localhost:8080
 
 It needs no network, no build step and no install.
